@@ -6,6 +6,7 @@ mod intro;
 mod browser;
 mod luts;
 mod compat;
+mod convert190;
 mod conflicts;
 mod crash;
 pub(crate) mod jobs;
@@ -201,6 +202,8 @@ pub enum Message {
     Launch,
     Launched,
     OpenConfiguration,
+    Converted190(PathBuf),
+    Convert190Failed(anyhow_ext::Error),
     Quit,
     SwAutoDetect,
 }
@@ -253,6 +256,7 @@ pub struct App {
     new_profile: Option<String>,
     edit_mod: Option<dialogs::ModDetailsEdit>,
     install_link: Option<String>,
+    convert190: convert190::State,
     confirm: Option<(Message, String)>,
     /// A mod that changes the button icons and hasn't been asked about yet, and what to do once it is (Apply...).
     icon_choice: Option<(Mod, Message)>,
@@ -368,6 +372,7 @@ impl App {
             new_profile: None,
             edit_mod: None,
             install_link: None,
+            convert190: Default::default(),
             confirm: None,
             icon_choice: None,
             update: None,

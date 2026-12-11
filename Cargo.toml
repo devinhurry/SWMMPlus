@@ -63,3 +63,7 @@ strip = true
 piz = { path = "crates/piz" }
 # mmap-rs 0.6.1 with one fix (crates/mmap-rs/src/os_impl/windows.rs, map): see crates/mmap-rs/README-SWMM.md
 mmap-rs = { path = "crates/mmap-rs" }
+
+# roead with its AAMP string reader fixed for long StringRef values in real mods.
+[patch."https://github.com/GingerAvalanche/roead.git"]
+roead = { path = "crates/roead" }

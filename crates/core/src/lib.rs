@@ -4,6 +4,7 @@ pub mod bnp;
 pub mod button_icons;
 pub mod compat;
 pub mod conflicts;
+pub mod convert190;
 pub mod core;
 pub mod crash;
 pub mod deploy;

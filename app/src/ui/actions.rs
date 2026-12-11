@@ -385,6 +385,15 @@ impl App {
                         self.do_task(move |core| jobs::open_mod(&core, &first, None));
                     }
                 }
+                Message::Converted190(path) => {
+                    self.busy.set(false);
+                    self.convert190.output = Some(path);
+                }
+                Message::Convert190Failed(error) => {
+                    self.busy.set(false);
+                    log::error!("{:?}", &error);
+                    self.error = Some(error);
+                }
                 Message::InstallLink => self.install_link = Some(String::new()),
                 Message::InstallFromLink => {
                     if let Some(url) = self.install_link.take().map(|u| u.trim().to_string()) {

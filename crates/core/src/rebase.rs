@@ -359,6 +359,14 @@ fn roots(staged: &Path) -> Vec<(PathBuf, bool)> {
 
 /// Puts a staged mod's whole-game lists on the player's version. `game` are the folders of the game's own files.
 pub fn rebase_tree(staged: &Path, game: &[PathBuf]) -> Result<Report> {
+    rebase_tree_impl(staged, game, true)
+}
+
+pub(crate) fn rebase_tree_silent(staged: &Path, game: &[PathBuf]) -> Result<Report> {
+    rebase_tree_impl(staged, game, false)
+}
+
+fn rebase_tree_impl(staged: &Path, game: &[PathBuf], tell: bool) -> Result<Report> {
     let mut report = Report::default();
     type Step = fn(&[u8], &[u8], &mut Report) -> Result<Option<Vec<u8>>>;
     let files: [(&str, &str, Step); 2] = [
@@ -399,7 +407,9 @@ pub fn rebase_tree(staged: &Path, game: &[PathBuf]) -> Result<Report> {
         }
     }
     if report.changed() {
-        *TOLD.lock() = Some(report);
+        if tell {
+            *TOLD.lock() = Some(report);
+        }
         log::info!(
             "The mod was made for another version of the game. Kept from this one: {} actors, {} actor sizes, {} \
              flags ({} more under the game's kind), {} saved flags, {} texts",

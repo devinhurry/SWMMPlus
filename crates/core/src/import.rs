@@ -246,7 +246,7 @@ fn find_meta(dirs: &[PathBuf]) -> Option<Meta> {
     })
 }
 
-fn auto_meta(path: &Path, dir: &Path) -> Meta {
+pub(crate) fn auto_meta(path: &Path, dir: &Path) -> Meta {
     let single_folder = fs::read_dir(dir)
         .ok()
         .map(|entries| entries.filter_map(|e| e.ok()).collect::<Vec<_>>())
@@ -779,6 +779,12 @@ fn unsupported_reason(dirs: &[PathBuf], files: &[PathBuf]) -> Option<&'static st
 
 fn extract_archive(path: &Path, ext: &str) -> Result<PathBuf> {
     let temp = util::get_temp_folder().to_path_buf();
+    extract_archive_into(path, ext, &temp)
+}
+
+pub(crate) fn extract_archive_into(path: &Path, ext: &str, temp: &Path) -> Result<PathBuf> {
+    let temp = temp.to_path_buf();
+    fs::create_dir_all(&temp)?;
     log::info!("Extracting {}", path.display());
     let mut magic = [0u8; 8];
     if let Ok(mut file) = std::fs::File::open(path) {

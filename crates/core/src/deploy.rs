@@ -421,93 +421,7 @@ impl Manager {
         dump: &uk_reader::ResourceReader,
         game_romfs: Option<&Path>,
     ) -> Result<()> {
-        static RSTB_PATH: &str = "System/Resource/ResourceSizeTable.product.srsizetable";
-        log::debug!("RSTB updates:\n{:#?}", &updates);
-        let content = uk_content::platform_content(platform.into());
-        let table_path = merged.join(content).join(RSTB_PATH);
-
-        if let Some((romfs, vanilla)) =
-            game_romfs.and_then(|romfs| crate::savage_wind::game_rstb(romfs).map(|v| (romfs, v)))
-        {
-            let state_path = merged.join("savagewind-rstb-state");
-            let state = crate::savage_wind::RawRstb::read(&state_path);
-            let (content_dir, dlc_dir) = uk_content::platform_prefixes(platform.into());
-            let wanted: std::collections::HashSet<std::string::String> =
-                updates.iter().map(|e| e.key().to_string()).collect();
-            let estimates = crate::savage_wind::deployed_rstb_estimates(
-                &[(merged.join(content_dir), ""), (merged.join(dlc_dir), "Aoc/0010/")],
-                &wanted,
-            );
-            log::info!("ResourceSizeTable: {} of {} files sized from their deployed data", estimates.len(), wanted.len());
-            let (state, deployed) = crate::savage_wind::overlay_rstb(
-                state,
-                &vanilla,
-                romfs,
-                updates.into_iter().map(|(name, size)| {
-                    let sizes = uk_mod::unpack::RSTB_SIZE_HINTS.get(&name).map(|s| *s);
-                    let size = estimates.get(name.as_str()).copied().or(size);
-                    (name.to_string(), size, sizes)
-                }),
-            );
-            fs::create_dir_all(merged)?;
-            fs::write(&state_path, state.to_bytes()).context("Failed to save the RSTB state")?;
-            match deployed {
-                Some(table) => {
-                    fs::create_dir_all(table_path.parent().unwrap())?;
-                    fs::write(&table_path, compress(table.to_bytes()))
-                        .context("Failed to write merged RSTB")?;
-                }
-                None => {
-                    if table_path.exists() {
-                        fs::remove_file(&table_path).context("Failed to remove merged RSTB")?;
-                    }
-                }
-            }
-            self.pending_log.write().add_rstb()?;
-            return Ok(());
-        }
-        let mut table = if table_path.exists() {
-            log::debug!("Updating existing merged RSTB");
-            ResourceSizeTable::from_binary(
-                decompress(fs::read(&table_path).context("Failed to open merged RSTB")?)
-                    .context("Failed to decompress merged RSTB")?,
-            )
-            .context("Failed to parse merged RSTB")?
-        } else {
-
-            let from_dump = dump
-                .source()
-                .get_base_file_data(Path::new(RSTB_PATH))
-                .ok()
-                .and_then(|bytes| decompress(bytes).ok())
-                .and_then(|bytes| ResourceSizeTable::from_binary(bytes).ok());
-            match from_dump {
-                Some(table) => {
-                    log::debug!("Creating new RSTB from the game's own table");
-                    table
-                }
-                None => {
-                    log::debug!("Creating new RSTB");
-                    ResourceSizeTable::new_from_stock(platform.into())
-                }
-            }
-        };
-        for (canon, size) in updates {
-            match size {
-                Some(size) => {
-                    if table.get(canon.as_str()).map(|s| s < size).unwrap_or(true) {
-                        table.set(canon.as_str(), size);
-                    }
-                }
-                None => {
-                    table.remove(canon.as_str());
-                }
-            }
-        }
-        log::info!("Updated RSTB");
-        fs::create_dir_all(table_path.parent().unwrap())?;
-        fs::write(table_path, compress(table.to_binary(platform.into())))
-            .context("Failed to write merged RSTB")?;
+        write_rstb(merged, platform, updates, dump, game_romfs)?;
         self.pending_log.write().add_rstb()?;
         Ok(())
     }
@@ -660,6 +574,103 @@ impl Manager {
         Ok(())
     }
 }
+
+pub(crate) fn write_rstb(
+    merged: &Path,
+    platform: Platform,
+    updates: DashMap<String, Option<u32>>,
+    dump: &uk_reader::ResourceReader,
+    game_romfs: Option<&Path>,
+) -> Result<()> {
+    static RSTB_PATH: &str = "System/Resource/ResourceSizeTable.product.srsizetable";
+    log::debug!("RSTB updates:\n{:#?}", &updates);
+    let content = uk_content::platform_content(platform.into());
+    let table_path = merged.join(content).join(RSTB_PATH);
+
+    if let Some((romfs, vanilla)) =
+        game_romfs.and_then(|romfs| crate::savage_wind::game_rstb(romfs).map(|v| (romfs, v)))
+    {
+        let state_path = merged.join("savagewind-rstb-state");
+        let state = crate::savage_wind::RawRstb::read(&state_path);
+        let (content_dir, dlc_dir) = uk_content::platform_prefixes(platform.into());
+        let wanted: std::collections::HashSet<std::string::String> =
+            updates.iter().map(|e| e.key().to_string()).collect();
+        let estimates = crate::savage_wind::deployed_rstb_estimates(
+            &[(merged.join(content_dir), ""), (merged.join(dlc_dir), "Aoc/0010/")],
+            &wanted,
+        );
+        log::info!("ResourceSizeTable: {} of {} files sized from their deployed data", estimates.len(), wanted.len());
+        let (state, deployed) = crate::savage_wind::overlay_rstb(
+            state,
+            &vanilla,
+            romfs,
+            updates.into_iter().map(|(name, size)| {
+                let sizes = uk_mod::unpack::RSTB_SIZE_HINTS.get(&name).map(|s| *s);
+                let size = estimates.get(name.as_str()).copied().or(size);
+                (name.to_string(), size, sizes)
+            }),
+        );
+        fs::create_dir_all(merged)?;
+        fs::write(&state_path, state.to_bytes()).context("Failed to save the RSTB state")?;
+        match deployed {
+            Some(table) => {
+                fs::create_dir_all(table_path.parent().unwrap())?;
+                fs::write(&table_path, compress(table.to_bytes()))
+                    .context("Failed to write merged RSTB")?;
+            }
+            None => {
+                if table_path.exists() {
+                    fs::remove_file(&table_path).context("Failed to remove merged RSTB")?;
+                }
+            }
+        }
+        return Ok(());
+    }
+    let mut table = if table_path.exists() {
+        log::debug!("Updating existing merged RSTB");
+        ResourceSizeTable::from_binary(
+            decompress(fs::read(&table_path).context("Failed to open merged RSTB")?)
+                .context("Failed to decompress merged RSTB")?,
+        )
+        .context("Failed to parse merged RSTB")?
+    } else {
+
+        let from_dump = dump
+            .source()
+            .get_base_file_data(Path::new(RSTB_PATH))
+            .ok()
+            .and_then(|bytes| decompress(bytes).ok())
+            .and_then(|bytes| ResourceSizeTable::from_binary(bytes).ok());
+        match from_dump {
+            Some(table) => {
+                log::debug!("Creating new RSTB from the game's own table");
+                table
+            }
+            None => {
+                log::debug!("Creating new RSTB");
+                ResourceSizeTable::new_from_stock(platform.into())
+            }
+        }
+    };
+    for (canon, size) in updates {
+        match size {
+            Some(size) => {
+                if table.get(canon.as_str()).map(|s| s < size).unwrap_or(true) {
+                    table.set(canon.as_str(), size);
+                }
+            }
+            None => {
+                table.remove(canon.as_str());
+            }
+        }
+    }
+    log::info!("Updated RSTB");
+    fs::create_dir_all(table_path.parent().unwrap())?;
+    fs::write(table_path, compress(table.to_binary(platform.into())))
+        .context("Failed to write merged RSTB")?;
+    Ok(())
+}
+
 
 fn collect_files(root: &Path, skip_top: Option<&str>) -> Vec<PathBuf> {
     let mut files = Vec::new();
